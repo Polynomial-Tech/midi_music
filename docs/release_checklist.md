@@ -2,20 +2,20 @@
 
 适用对象：`apps/testflight_ios` + `packages/k478_practice`，iPhone-only、iOS 13.0+。根目录 Legacy host（iOS 13.6、导入/麦克风/OMR/卷帘）不构成此清单的通过证据。
 
-自动化、真机、签名 IPA 是三条不同证据链；任一未完成都不能写成“已发布”。本轮填表用 [`releases/k478_device_pass_2026-09-24.md`](releases/k478_device_pass_2026-09-24.md)；空白模板仍在 [release dossier 模板](releases/k478_release_dossier_template.md)。
+自动化、真机、签名 IPA 是三条不同证据链；任一未完成都不能写成“已发布”。建议将本次记录填入 [release dossier 模板](releases/k478_release_dossier_template.md)。
 
-> 2026-09-24 负责人决定：协作者本轮不装机。**一台 iPhone 完成 S1 与 S5–S7 即可记为开发签名单机已测**，不再把第二台写成进入内部 TestFlight 的硬门槛。手机 B 填「未测，本轮不要求」。单机通过仍不得写成「已发布」或能力矩阵「试用=是」。
+可先在一台 iPhone 上完成一次短测，记录 S1、S5–S7，尽早发现音色、连接和跟随问题。仅填写实际测试的设备和场景。完整验收仍按下表分别记录两台设备。另见[首轮单机记录](releases/k478_device_pass_2026-09-24.md)和[测试说明草稿](releases/testflight_what_to_test.md)。
 
-## 真机装机（开发签名，先于 TestFlight）
+## 双机真机装机（开发签名，先于 TestFlight）
 
-目标：这台 iPhone 脱离 Mac 数据线，直连电子琴完成 S1–S7。当前候选 Team 为 `XV6N683H3X`（`com.liab.k478Testflight`），Automatic Signing。
+目标：两台 iPhone 都脱离 Mac 数据线，各自直连电子琴完成 S1–S7。当前候选 Team 为 `XV6N683H3X`（`com.liab.k478Testflight`），Automatic Signing。
 
-### 装机前（要装的那台手机做一次）
+### 装机前（每台手机各做一次）
 
 1. iPhone 与 Mac 同一 Wi‑Fi；首次仍建议 **USB 连一次** 完成“信任此电脑”。
 2. iPhone：设置 → 隐私与安全性 → 开发者模式 → 打开（若系统要求）。
 3. Xcode → Window → Devices and Simulators：确认设备出现；勾选 **Connect via network**（无线调试）。
-4. 该 Apple ID / Team 下把要装的设备 UDID 加进开发设备列表（Automatic 首次 Run 时常会自动注册；失败则到 developer.apple.com 手动加）。
+4. 该 Apple ID / Team 下把两台设备 UDID 加进开发设备列表（Automatic 首次 Run 时常会自动注册；失败则到 developer.apple.com 手动加）。
 5. 本机已有 Development 证书即可；无需先上 TestFlight。
 
 ### 安装命令（候选 host）
@@ -31,22 +31,22 @@ flutter run --release -d <device_id>
 
 装成功后：**拔掉 Mac 线**（若仍插着），只保留电子琴 USB 通路，再跑下面 S5–S7。
 
-### 装机记录表（手机 A 必填，手机 B 本轮可选）
+### 双机记录表（必填）
 
-| 项 | 手机 A（负责人） | 手机 B（本轮不要求） |
+| 项 | 手机 A（负责人） | 手机 B（协作者） |
 | --- | --- | --- |
-| 机型 / iOS | | 未测，本轮不要求 |
+| 机型 / iOS | | |
 | 设备 ID（`flutter devices`） | | |
 | 接线：无线调试 / 直连琴的转接头 | | |
 | 电子琴型号 | | |
 | 构建 commit | | |
-| S1 听音 | 待测 | 未测，本轮不要求 |
-| S5 连接与拔插 | 待测 | 未测，本轮不要求 |
-| S6 跟随启停与首音 | 待测 | 未测，本轮不要求 |
-| S7 钢琴休止弦乐连续 | 待测 | 未测，本轮不要求 |
+| S1 听音 | 待测 | 待测 |
+| S5 连接与拔插 | 待测 | 待测 |
+| S6 跟随启停与首音 | 待测 | 待测 |
+| S7 钢琴休止弦乐连续 | 待测 | 待测 |
 | 阻塞问题 | | |
 
-手机 A 完成 S1 与 S5–S7 后，可以写成「开发签名单机已测」。不要把未测的手机 B 留空或抄成已测，也不要因此阻止后续内部分发。
+两台都未完成 S5–S7 前，不把单机结果写成“真机已通过”。
 
 ## 预检
 
@@ -58,7 +58,7 @@ cd ../.. && tool/verify_k478_score_pages.sh
 ```
 
 - [ ] 候选首页预载 K.478 MIDI 与离线弦乐音色成功；没有通用导入、选轨、卷帘或 OMR 入口。
-- [ ] App 图标、TestFlight 截图和其他市场物料均已在资产台账登记并获准分发；未登记阻止外部 TestFlight 与宣传物料，不阻止开发签名单机装机。
+- [ ] App 图标、TestFlight 截图和其他市场物料均已在资产台账登记并获准分发；未登记即阻止 TestFlight。
 - [ ] 候选 lockfile、Pods 与本次源码一致；构建不以旧 Debug `Runner.app` 或旧 AssetManifest 作为证据。
 - [ ] 已运行 K.478 页面验证脚本。页面图技术来源已核验；SF2 官方输入比对、iPhone 听音、签名 IPA 仍分别待验。
 - [ ] 资产台账仅允许 K.478 MIDI、21 张 PNG、两个 SF2、`cupertino_icons` 图标字体与第三方通知进入候选；原始 PDF、TimGM 和其他 MIDI 不得随包。
@@ -80,7 +80,7 @@ cd ../.. && tool/verify_k478_score_pages.sh
 ## S2：固定曲目载入
 
 - [ ] 从首页等待预载完成，点击「进入 MIDI 排练」进入「K.478 演奏台」。
-- [ ] 首页与演奏台均可手动打开 21 页钢琴分谱；没有自动翻页或播放同步承诺。
+- [ ] 首页与演奏台均可手动打开 Rondo 钢琴分谱（PDF 第 13–21 页，首页与 MIDI 开头 B-C-C♯-D 一致）；没有自动翻页或播放同步承诺。
 
 ## S3：基础播放
 
@@ -95,8 +95,14 @@ cd ../.. && tool/verify_k478_score_pages.sh
 ## S5：CoreMIDI（真机必测）
 
 - [ ] 先物理连接 class-compliant USB 电子琴到 iPhone，再点击「开始 MIDI 跟随」并确认活动会话显示设备名；页面在开始 Session 前不承诺持续监视设备。
+- [ ] 活动会话中放置超过系统自动锁屏时间，屏幕不锁定；停止跟随后恢复自动锁屏。
+- [ ] 活动会话中切到后台再回来，跟随已停止并提示重新开始。
+- [ ] 同时存在网络 MIDI 源时拔出电子琴，会话仍能终止。
+- [ ] 活动会话中来电或闹钟打断音频，记录恢复行为（尚无专门处理）。
 - [ ] 在**活动会话**中拔出并重新插入，记录状态、错误提示和重新开始跟随是否可用。
 - [ ] 不以 Hub、虚拟、网络或蓝牙端点作为首轮通过依据，也不在代码中按“USB”名称过滤端点。
+- [ ] 蓝牙（记录用，不作为首轮通过依据）：点「连接蓝牙电子琴」时才出现蓝牙权限弹窗；配对界面能发现并连接电子琴（如 FP-30）；「完成」和下滑关闭都能返回；随后开始跟随能显示设备名并跟随。
+- [ ] 蓝牙：活动会话中关闭电子琴或走出范围，会话终止并提示；记录主观延迟与是否有丢音。
 - [ ] 若 Mac 调试线占用 iPhone 接口，使用 Xcode 无线调试或合适的供电 Hub/转接器；记录实际接线方式。
 
 ## S6：开始/停止 MIDI 跟随
@@ -114,7 +120,7 @@ cd ../.. && tool/verify_k478_score_pages.sh
 
 ## S8：试用材料与判定
 
-- [ ] 测试说明列出 iPhone/iOS、电子琴型号、直连方式、K.478、已知限制与反馈入口。草稿见 [`releases/testflight_what_to_test.md`](releases/testflight_what_to_test.md)；反馈入口上传前仍须填真实联系方式。
+- [ ] 测试说明列出 iPhone/iOS、电子琴型号、直连方式、K.478、已知限制与反馈入口。
 - [ ] 记录 commit、build、IPA hash、设备、资产、隐私、S0-S7 结果与问题。
 - [ ] Go/No-Go 数字与放大试用条件由负责人确认；本清单不擅自设为生效门槛。
 

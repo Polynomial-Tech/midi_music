@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:midi_music/app.dart';
 import 'package:midi_music/core/midi/midi_player.dart';
 import 'package:midi_music/core/settings/app_settings.dart';
+import 'package:midi_music/models/midi_track.dart';
 
 void main() {
   testWidgets('首页只暴露 K.478 的 USB MIDI 试用入口', (WidgetTester tester) async {
@@ -27,6 +28,50 @@ void main() {
 
     expect(find.text('mozart k478 piano quartet'), findsWidgets);
     expect(find.byKey(const Key('midi-piano-roll')), findsOneWidget);
+    expect(find.byKey(const Key('k478-measure-rail')), findsOneWidget);
+    expect(find.text('第 1 小节'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('k478-measure-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('k478-measure-2')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('第 2 小节'), findsOneWidget);
+  });
+
+  testWidgets('同一播放器切歌后，旧小节按钮不能跳转新曲目，切回时重新定位', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(const Key('start-k478-usb-practice')));
+    await tester.pumpAndSettle();
+
+    final rail = find.byKey(const Key('k478-measure-rail'));
+    final player = tester.element(rail).read<MidiPlayerController>();
+    final original = player.songData!;
+    final previousTap = tester
+        .widget<CupertinoButton>(find.byKey(const Key('k478-measure-2')))
+        .onPressed!;
+    player.loadSong(
+      MidiSongData(
+        fileName: 'empty.mid',
+        format: 1,
+        ticksPerBeat: 480,
+        tracks: const [],
+        timeline: const [],
+        tempoChanges: const [],
+        timeSignatureChanges: const [],
+        totalTicks: 9600,
+        totalDuration: 10,
+      ),
+    );
+    previousTap();
+    expect(player.currentTime, 0);
+    await tester.pumpAndSettle();
+    expect(rail, findsNothing);
+
+    player.loadSong(original);
+    await tester.pumpAndSettle();
+    expect(rail, findsOneWidget);
+    expect(find.text('第 1 小节'), findsOneWidget);
   });
 
   testWidgets('分谱入口打开 K.478 离线页面阅读器', (WidgetTester tester) async {
