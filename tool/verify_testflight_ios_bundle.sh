@@ -64,6 +64,25 @@ done < <(find "$app_path/Frameworks" -mindepth 1 -maxdepth 1 -type d -name '*.fr
 for plugin in core_midi_input flutter_midi_pro; do
   privacy="$app_path/Frameworks/$plugin.framework/${plugin}_privacy.bundle/PrivacyInfo.xcprivacy"
   [[ -f "$privacy" ]] || fail "plugin privacy manifest missing: $privacy"
+  # 当前两个本地插件均声明不跟踪且三个列表为空。声明有变化时需要重新审阅。
+  if ! python3 - "$privacy" <<'PY'
+import plistlib, sys
+try:
+    with open(sys.argv[1], "rb") as stream:
+        data = plistlib.load(stream)
+except (OSError, ValueError, plistlib.InvalidFileException):
+    sys.exit(1)
+expected = {
+    'NSPrivacyTracking': False,
+    'NSPrivacyTrackingDomains': [],
+    'NSPrivacyCollectedDataTypes': [],
+    'NSPrivacyAccessedAPITypes': [],
+}
+sys.exit(0 if data == expected and data['NSPrivacyTracking'] is False else 1)
+PY
+  then
+    fail "invalid or unreviewed plugin privacy declaration: $privacy"
+  fi
 done
 
 # 允许的 package 资产目录只有候选内容包和 Cupertino 图标字体；任何其他

@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +7,8 @@ import 'package:midi_music/app.dart';
 import 'package:midi_music/core/midi/midi_player.dart';
 import 'package:midi_music/core/settings/app_settings.dart';
 import 'package:midi_music/models/midi_track.dart';
+import 'package:midi_music/ui/widgets/performance_console.dart';
+import 'package:midi_music/ui/widgets/track_salon.dart';
 
 void main() {
   testWidgets('首页只暴露 K.478 的 USB MIDI 试用入口', (WidgetTester tester) async {
@@ -74,6 +77,108 @@ void main() {
     expect(find.text('第 1 小节'), findsOneWidget);
   });
 
+  testWidgets('跟随启动后立即点小节不跳转，停止跟随后可以跳转', (tester) async {
+    final player = await _prepareFollow(tester);
+    final console = find.byType(PerformanceConsole);
+    final measure = find.byKey(const Key('k478-measure-2'));
+    final tap = tester.widget<CupertinoButton>(measure).onPressed!;
+    final starting = tester
+        .widget<PerformanceConsole>(console)
+        .onToggleFollow();
+    tap();
+    expect(player.currentTime, 0);
+    await starting;
+    await tester.pump();
+    expect(tester.widget<PerformanceConsole>(console).isFollowMode, isTrue);
+    expect(tester.widget<CupertinoButton>(measure).onPressed, isNull);
+    await tester.widget<PerformanceConsole>(console).onToggleFollow();
+    await tester.pumpAndSettle();
+    tester.widget<CupertinoButton>(measure).onPressed!();
+    expect(player.currentTime, greaterThan(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  testWidgets('跟随启动时立即切后台会取消启动，回到前台需手动开启', (tester) async {
+    final player = await _prepareFollow(tester);
+    final console = find.byType(PerformanceConsole);
+    final starting = tester
+        .widget<PerformanceConsole>(console)
+        .onToggleFollow();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await starting;
+    await tester.pumpAndSettle();
+    expect(tester.widget<PerformanceConsole>(console).isFollowMode, isFalse);
+    expect(player.songData!.tracks[4].isMuted, isFalse);
+    final measure = find.byKey(const Key('k478-measure-2'));
+    expect(tester.widget<CupertinoButton>(measure).onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  testWidgets('跟随中切歌会释放旧声部，保留新曲静音设置并清空选择', (tester) async {
+    final player = await _prepareFollow(tester);
+    final console = find.byType(PerformanceConsole);
+    final old = player.songData!;
+    final previousTrack = old.tracks[4];
+    await tester.widget<PerformanceConsole>(console).onToggleFollow();
+    expect(previousTrack.isMuted, isTrue);
+    final replacement = MidiTrackInfo(index: 4, notes: previousTrack.notes)
+      ..isMuted = true;
+    player.loadSong(
+      MidiSongData(
+        fileName: 'replacement.mid',
+        format: old.format,
+        ticksPerBeat: old.ticksPerBeat,
+        tracks: [replacement],
+        timeline: const [],
+        tempoChanges: old.tempoChanges,
+        timeSignatureChanges: old.timeSignatureChanges,
+        totalTicks: old.totalTicks,
+        totalDuration: old.totalDuration,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final current = tester.widget<PerformanceConsole>(console);
+    expect(current.isFollowMode, isFalse);
+    expect(current.performerTrackIndices, isEmpty);
+    expect(previousTrack.isMuted, isFalse);
+    expect(replacement.isMuted, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  testWidgets('分析器拒绝超限曲目时只隐藏小节导航', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(const Key('start-k478-usb-practice')));
+    await tester.pumpAndSettle();
+    final rail = find.byKey(const Key('k478-measure-rail'));
+    final player = tester.element(rail).read<MidiPlayerController>();
+    final song = player.songData!;
+    player.loadSong(
+      MidiSongData(
+        fileName: 'over-limit.mid',
+        format: song.format,
+        ticksPerBeat: song.ticksPerBeat,
+        tracks: [
+          ...song.tracks,
+          for (var i = 6; i < 66; i++)
+            MidiTrackInfo(index: i, notes: [song.tracks[1].notes.first]),
+        ],
+        timeline: song.timeline,
+        tempoChanges: song.tempoChanges,
+        timeSignatureChanges: song.timeSignatureChanges,
+        totalTicks: song.totalTicks,
+        totalDuration: song.totalDuration,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(rail, findsNothing);
+    expect(find.byType(PerformanceConsole), findsOneWidget);
+  });
+
   testWidgets('分谱入口打开 K.478 离线页面阅读器', (WidgetTester tester) async {
     await _pumpApp(tester);
 
@@ -97,7 +202,42 @@ void main() {
   });
 }
 
-Future<void> _pumpApp(WidgetTester tester) {
+class _ReadyPlayer extends MidiPlayerController {
+  @override
+  bool get isSoundfontReady => true;
+}
+
+Future<_ReadyPlayer> _prepareFollow(WidgetTester tester) async {
+  const methods = MethodChannel('com.midimusic.midi_music/midi_input/methods');
+  const events = MethodChannel('com.midimusic.midi_music/midi_input/events');
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(events, (_) async => null);
+  messenger.setMockMethodCallHandler(methods, (call) async {
+    if (call.method == 'start') {
+      return [
+        {'id': 'test', 'name': 'Test Keyboard'},
+      ];
+    }
+    return null;
+  });
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(methods, null);
+    messenger.setMockMethodCallHandler(events, null);
+  });
+  final player = _ReadyPlayer();
+  await _pumpApp(tester, player: player);
+  await tester.tap(find.byKey(const Key('start-k478-usb-practice')));
+  await tester.pumpAndSettle();
+  final console = tester.widget<PerformanceConsole>(
+    find.byType(PerformanceConsole),
+  );
+  expect(console.midiInputState.isConnected, isTrue);
+  tester.widget<TrackSalon>(find.byType(TrackSalon)).onSetMelody(4);
+  await tester.pump();
+  return player;
+}
+
+Future<void> _pumpApp(WidgetTester tester, {MidiPlayerController? player}) {
   return tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -105,7 +245,7 @@ Future<void> _pumpApp(WidgetTester tester) {
           create: (_) =>
               AppSettingsController(storage: _MemorySettingsStorage()),
         ),
-        ChangeNotifierProvider(create: (_) => MidiPlayerController()),
+        ChangeNotifierProvider(create: (_) => player ?? MidiPlayerController()),
       ],
       child: const MidiMusicApp(),
     ),
