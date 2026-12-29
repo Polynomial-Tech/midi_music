@@ -118,17 +118,7 @@ function check_pod_lock() {
     return 0
   fi
   diff -u "$scratch/original.lock" "$lock" >&2 || true
-  if [[ "$mode" == ios15 ]]; then
-    # 蓝牙配对加入后，本地插件的 podspec 已更新，主线锁文件还保留旧摘要。
-    # 仅允许排查模式下这一行的已知替换，其他内容必须逐字节相同。
-    sed 's/^  core_midi_input: 693aab0592f8887f8f083c9af6dcf1d280eab425$/  core_midi_input: 9b49fd1194da138d989d05ae08dd9208f6639f99/' \
-      "$scratch/original.lock" > "$scratch/known.lock"
-    if cmp -s "$scratch/known.lock" "$lock"; then
-      print -u2 -- '仅临时副本的 core_midi_input 校验值发生已知变化，不能视为锁文件一致。'
-      return 0
-    fi
-  fi
-  print -u2 -- 'CocoaPods 锁文件有未批准的变化，已停止构建验收。'
+  print -u2 -- 'CocoaPods 锁文件发生变化，已停止构建验收。'
   return 1
 }
 if [[ "$mode" == build ]]; then
@@ -137,7 +127,7 @@ if [[ "$mode" == build ]]; then
   app="$host/build/ios/iphoneos/Runner.app"
 else
   print '本次通过命令行指定最低 iOS 15.0，仅用于本机验证。'
-  (cd "$host/ios" && pod install --no-repo-update)
+  (cd "$host/ios" && pod install --deployment --no-repo-update)
   check_pod_lock
   (
     cd "$host/ios"

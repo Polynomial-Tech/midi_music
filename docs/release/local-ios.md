@@ -15,11 +15,21 @@
 
 - 三个包分别做格式、分析和测试。纯 Dart 跟随包还运行固定的模拟场景。候选应用使用 `flutter pub get --enforce-lockfile`。如果 SDK 版本不匹配，切换到对应版本后重跑，保留锁文件。
 - 脚本校验随包的 21 个 PNG 哈希。界面显示第三乐章的 9 页。需要从 PDF 重新生成比对时，另用项目核验过的 Poppler 26.05.0 运行 `tool/verify_k478_score_pages.sh`。
-- `build` 使用工程的部署目标，临时副本的 CocoaPods 锁文件只要有变更就会失败。`ios15` 在命令行指定 iOS 15.0，分别编译 Pods 和 Runner。这个排查模式只允许蓝牙配对改动引起的本地 `core_midi_input` 已知校验值变化，其他差异一律中止。通过排查模式无法证明锁文件完全一致或兼容 iOS 13。不要直接复制临时锁文件。
+- `build` 使用工程的部署目标。`ios15` 在命令行指定 iOS 15.0，分别编译 Pods 和 Runner，适合排查本机 Xcode 工作区问题。两个模式都要求 CocoaPods 锁文件完全一致。`ios15` 通过后仍需另验 iOS 13 兼容性。
 - 构建后脚本检查真实 Runner.app 的平台、框架、权限、隐私清单和资产。ZIP 内是未签名的应用，不能直接安装。真机声音、蓝牙延迟、USB 拔插、签名 Archive 和 Privacy Report 仍按[验收清单](../release_checklist.md)分别验证。
 
 ## 与云端检查的分工
 
-Linux 能检查 Dart、Flutter 测试、资产哈希和旧应用 Android 构建。iOS 原生代码、CocoaPods 和 Xcode 构建放在 Mac 上验证。根目录是旧应用，它的测试和构建独立于候选应用。`all` 会在临时目录分别检查两套应用。改到根目录 `lib/` 时，旧应用的原生构建仍需在根目录单独运行 `flutter pub get --enforce-lockfile` 及 `flutter build ios --release --no-codesign`。
+代码推送和 PR 只自动运行 [Flutter 工作流](../../.github/workflows/flutter.yml) 的五项 Linux 检查，删除分支时跳过。这些检查覆盖两套应用和三个包的格式、分析与测试，以及旧应用 Android 构建、分谱哈希和跟随基准。Linux 检查通过后仍需在 Mac 上验证原生构建。
 
-在本机运行这些命令不会占用 Actions 额度。现有推送和 PR 工作流仍会启动云端任务。签名和上传继续由发布负责人单独执行。
+日常开发优先使用本机命令，不消耗 Actions 运行时间。`all` 会在临时目录分别检查两套应用。改到根目录 `lib/` 时，旧应用的原生构建需在根目录单独运行 `flutter pub get --enforce-lockfile` 及 `flutter build ios --release --no-codesign`。
+
+需要云端复核时，打开 **Actions → iOS Build Check → Run workflow**，选定要检查的分支和目标。
+
+| 目标 | 手动运行的内容 |
+|---|---|
+| `candidate`（默认） | K.478 未签名 Release 构建、锁文件检查、包审计自测和实际 Runner.app 审计 |
+| `legacy` | 旧应用未签名 Release 构建 |
+| `both` | 分别启动上述两项 macOS 任务 |
+
+[iOS Build Check](../../.github/workflows/ios-build-check.yml) 不签名、不上传，也不会触发发布流程。需要侧载包时另见[未签名 IPA](ios-sideload.md)。正式发布由负责人单独手动运行 [iOS TestFlight](ios-testflight-ci.md)，仅验证导出时请明确将 `upload` 设为 `false`。

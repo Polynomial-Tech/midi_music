@@ -14,7 +14,7 @@
 - 固定钢琴轨 4/5 用于跟随；没有通用选轨、钢琴卷帘、导入、自动翻页或 MusicXML 五线谱渲染承诺。
 - 乐谱是与内置 MIDI 对应的第三乐章 Rondo（PDF 第 13–21 页，共 9 页）预渲染页，可从首页或演奏台手动进入；不随播放同步。
 
-在 Mac 上可直接运行 `tool/verify_local_ios.zsh test`。如需生成未签名的候选应用，运行 `tool/verify_local_ios.zsh build /path/to/K478.zip`。脚本在隔离副本检查当前文件，保留工程配置，不触发 GitHub Actions。详见[本机验证与云端检查的分工](docs/release/local-ios.md)。
+推送和 PR 自动运行 Linux 检查。日常在 Mac 上运行 `tool/verify_local_ios.zsh all`，用 `tool/verify_local_ios.zsh build` 验证未签名的候选应用。需要云端 Xcode 时，在 Actions 中手动运行 **iOS Build Check**，默认只构建 K.478。详见[本机验证与云端检查的分工](docs/release/local-ios.md)。
 
 分步检查候选应用：
 

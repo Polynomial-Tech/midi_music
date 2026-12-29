@@ -1,0 +1,55 @@
+name: iOS Build Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "选择未签名构建目标。candidate 为 K.478，legacy 为旧应用，both 为两者"
+        type: choice
+        required: true
+        default: candidate
+        options:
+          - candidate
+          - legacy
+          - both
+
+permissions:
+  contents: read
+
+jobs:
+  testflight-ios-candidate:
+    if: inputs.target == 'candidate' || inputs.target == 'both'
+    runs-on: macos-latest
+    env:
+      COCOAPODS_SPECS_SOURCE: https://cdn.cocoapods.org/
+    defaults:
+      run:
+        working-directory: apps/testflight_ios
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --release --no-codesign --no-pub
+      - name: Check CocoaPods lockfile
+        run: git diff --exit-code -- ios/Podfile.lock
+      - name: Test candidate bundle-audit allowlist
+        run: ../../tool/test_verify_testflight_ios_bundle.sh
+      - name: Audit candidate Runner.app
+        run: ../../tool/verify_testflight_ios_bundle.sh build/ios/iphoneos/Runner.app
+
+  legacy-root-ios-build:
+    if: inputs.target == 'legacy' || inputs.target == 'both'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --release --no-codesign --no-pub
