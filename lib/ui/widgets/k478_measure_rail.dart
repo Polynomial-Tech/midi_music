@@ -61,17 +61,20 @@ class _K478MeasureRailState extends State<K478MeasureRail> {
 
   @override
   Widget build(BuildContext context) {
-    final selectionEnabled = widget.onMeasureSelected != null;
+    final select = widget.onMeasureSelected;
     return LuxuryPanel(
       key: const Key('k478-measure-rail'),
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               const SectionEyebrow(label: 'MEASURE'),
-              const Spacer(),
               Text(
                 '第 ${widget.currentOrdinal} 小节',
                 key: const Key('k478-current-measure'),
@@ -84,9 +87,7 @@ class _K478MeasureRailState extends State<K478MeasureRail> {
           ),
           const SizedBox(height: 8),
           Text(
-            selectionEnabled
-                ? '点小节回到该小节起点。位置来自 MIDI，还不是五线谱翻页。'
-                : '跟随进行中，小节只显示当前位置。',
+            select != null ? '点选小节，跳到这小节的开头。' : '跟随进行中，小节只显示当前位置。',
             style: const TextStyle(
               fontSize: 12,
               height: 1.4,
@@ -95,7 +96,7 @@ class _K478MeasureRailState extends State<K478MeasureRail> {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 36,
+            height: 44,
             child: ListView.builder(
               controller: _controller,
               scrollDirection: Axis.horizontal,
@@ -107,10 +108,8 @@ class _K478MeasureRailState extends State<K478MeasureRail> {
                 return CupertinoButton(
                   key: Key('k478-measure-$ordinal'),
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(44, 36),
-                  onPressed: selectionEnabled
-                      ? () => widget.onMeasureSelected!(ordinal)
-                      : null,
+                  minimumSize: const Size.square(44),
+                  onPressed: select == null ? null : () => select(ordinal),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: selected
@@ -124,13 +123,20 @@ class _K478MeasureRailState extends State<K478MeasureRail> {
                       ),
                     ),
                     child: Center(
-                      child: Text(
-                        '$ordinal',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: selected
-                              ? LuxuryPalette.goldBright
-                              : LuxuryPalette.textMuted,
+                      child: Semantics(
+                        selected: selected,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '$ordinal',
+                            semanticsLabel: '第 $ordinal 小节',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: selected
+                                  ? LuxuryPalette.goldBright
+                                  : LuxuryPalette.textMuted,
+                            ),
+                          ),
                         ),
                       ),
                     ),

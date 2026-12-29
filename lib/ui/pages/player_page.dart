@@ -128,13 +128,17 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
   MidiFollowModeSession? _followSession;
   MidiInputState _midiInputState = const MidiInputState();
   bool _isFollowMode = false;
+  bool _startingFollow = false;
   FollowModeState _followState = FollowModeState.idle;
   double _followSpeedFactor = 1.0;
   final Set<int> _performerTrackIndices = {};
   String? _playbackError;
   Timer? _errorDismissTimer;
-  K478ScoreAlignment? _alignment;
+  MidiSongData? _boundSong;
   K478MeasureFollow? _measureFollow;
+
+  bool get _measureLocked =>
+      _startingFollow || _isFollowMode || _followSession != null;
 
   @override
   void initState() {
@@ -150,37 +154,32 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(_PlayerBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.player.songData, widget.player.songData)) {
-      _bindAlignment();
-    }
+    // loadSong 会修改同一个 controller，不能从 oldWidget 反查旧曲目。
+    if (!identical(_boundSong, widget.player.songData)) _bindAlignment();
   }
 
   void _bindAlignment() {
     final song = widget.player.songData;
-    if (song == null) {
-      _alignment = null;
-      _measureFollow = null;
-      return;
-    }
-    if (identical(_alignment?.song, song)) return;
+    _boundSong = song;
+    _measureFollow = null;
+    if (song == null) return;
     try {
       final alignment = K478ScoreAlignment.compile(song);
-      _alignment = alignment;
       _measureFollow = K478MeasureFollow(
         alignment: alignment,
         seekToTime: (seconds) {
+          if (!mounted ||
+              _measureLocked ||
+              !identical(song, widget.player.songData)) {
+            return false;
+          }
           _seekTo(seconds);
           return true;
         },
       );
     } on StateError {
-      _alignment = null;
-      _measureFollow = null;
+      // 其他曲目没有 K.478 的固定声部和小节表，保留原有播放控件。
     }
-  }
-
-  void _seekToMeasure(int ordinal) {
-    _measureFollow?.seekToMeasure(ordinal);
   }
 
   void _handleMidiInputState(MidiInputState state) {
@@ -261,6 +260,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
   }
 
   Future<void> _toggleFollowMode() async {
+    if (_startingFollow) return;
     if (_isFollowMode) {
       await _stopFollowMode();
       return;
@@ -270,9 +270,10 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
       return;
     }
 
+    setState(() => _startingFollow = true);
     try {
       await _startFollowMode();
-      if (mounted) {
+      if (mounted && _followSession != null) {
         setState(() => _isFollowMode = true);
       }
     } catch (e, stackTrace) {
@@ -287,6 +288,8 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
         });
         _showAlert('跟随模式启动失败', appError.userMessage);
       }
+    } finally {
+      if (mounted) setState(() => _startingFollow = false);
     }
   }
 
@@ -535,6 +538,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final player = widget.player;
     final song = player.songData;
+    final measureFollow = _measureFollow;
     if (song == null) return const SizedBox.shrink();
 
     return SingleChildScrollView(
@@ -558,12 +562,14 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
             followSpeedFactor: _followSpeedFactor,
             onSeek: _seekTo,
           ),
-          if (_alignment != null && _measureFollow != null) ...[
+          if (measureFollow != null) ...[
             const SizedBox(height: 14),
             K478MeasureRail(
-              alignment: _alignment!,
-              currentOrdinal: _measureFollow!.ordinalAt(player.currentTime),
-              onMeasureSelected: _isFollowMode ? null : _seekToMeasure,
+              alignment: measureFollow.alignment,
+              currentOrdinal: measureFollow.ordinalAt(player.currentTime),
+              onMeasureSelected: _measureLocked
+                  ? null
+                  : measureFollow.seekToMeasure,
             ),
           ],
           const SizedBox(height: 14),

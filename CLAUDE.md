@@ -150,13 +150,38 @@ flutter test
 - `follow_mode_session.dart` — **跟随模式会话**，串联 `PitchInput` → `OnsetDetector` → `FollowModeController` → `FollowPlaybackTarget` 的完整生命周期。防并发 start、dispose 打断 start、根据跟随状态自动控制播放器（休止时暂停、恢复时播放），支持 `resumeFromTime()` 在用户 seek 或连续未匹配时按当前播放时间重新对齐
 - `follow_playback_target.dart` — `FollowPlaybackTarget` 抽象 + `MidiFollowPlaybackTarget` 实现，适配 `MidiPlayerController`
 
+### Follow Engine v2（`packages/score_follow/` + 候选会话）
+- 纯 Dart 在线多假设跟随内核：窗口匹配、速度 EMA、和弦尾音保护、漏音分支、
+  按“墙钟 × 速度”预测谱面时间的重新捕获、曲首锁谱窗口。
+- `packages/k478_practice/lib/src/core/k478_adaptive_follow_session.dart`
+  把它接入候选播放器：置信度 0.5 才启动、普通匹配带 ±4% 相位修正、重捕获/
+  0.8 s 大漂移才 seek、全局休止 `pauseAt`、拔线终止；候选页面默认使用该会话。
+- **内置 MIDI 只有第三乐章 Rondo**，候选分谱只展示对应的 PDF 第 13–21 页；
+  第 1–12 页资产仍在包内但不展示。
+- `core_midi_input` 在 `start`/`stop` 时开关自动锁屏；演奏台进入后台会停止跟随。
+- 蓝牙 MIDI：演奏台「连接蓝牙电子琴」→ `CoreMidiBluetoothPairing` → 原生
+  `CABTMIDICentralViewController`（CoreAudioKit）。连上后与 USB 同为 CoreMIDI
+  source；`kMIDIPropertyOffline` 的 source 视为断开。候选 host 的 Info.plist
+  必须有 `NSBluetoothAlwaysUsageDescription`，否则打开配对界面会崩溃。
+  蓝牙尚未真机验证，短暂掉线会直接终止跟随（无重连宽限）。
+- 断线判定是“会话中见过的任一设备消失”，不是“设备列表为空”。
+- 全局休止只等钢琴先进入的区间；准时重新进入同样会恢复播放。
+- `K478PlayerController` 已改用 `Stopwatch` 单调时钟，单次 tick 步进上限
+  250 ms，避免后台恢复补发整段音符。
+- 旧 `K478MidiFollowSession` / `FollowModeController` 保留，作为回退和对照；
+  原测试仍覆盖它们。
+- **尚未完成 iPhone + USB 电子琴真机验收**；设计与 K.478 基准见
+  `docs/architecture/score_follow_v2.md`。
+- 验证命令：`cd packages/k478_practice && flutter analyze && flutter test`；
+  `cd packages/score_follow && dart analyze && dart test && dart run tool/benchmark.dart`。
+
 ### MIDI Input (`lib/core/midi_input/` + `ios/Runner/`)
 - `midi_input.dart` — 平台无关的设备、消息、状态模型和 `MidiInput` 接口
 - `ios_midi_input.dart` — MethodChannel/EventChannel 适配，管理设备状态和 MIDI 消息流
 - `CoreMidiInputPlugin.swift` — 直接使用 iOS CoreMIDI，自动连接当前全部 MIDI 输入源，处理热插拔与 running status；当前产品仅使用 Note On
 
 ### UI Layer (`lib/ui/`)
-- `pages/home_page.dart` — 首页，文件选择器（`file_picker`），通过 `ScoreImportService` 加载 MIDI/MusicXML/PDF 并跳转播放页，SoundFont 状态展示
+- `pages/home_page.dart` — 候选首页，仅 K.478 入口与 21 页分谱（根开发 host 未限制到 Rondo；发布候选见 Follow Engine v2 一节）；文件选择器/导入只在未接线的 `home_page_legacy.dart`，不构成候选能力
 - `pages/score_practice_page.dart` — 曲库练习页。仅对当前 `songId` 对应曲目开放播放、seek 和调速；装饰性谱面明确标记为示意内容，未接线的循环、跟随、指法、移调和视奏入口不展示
 - `pages/player_page.dart` — 播放器页面。初始化 USB MIDI、展示连接状态并管理 `MidiFollowModeSession`；用户 seek 后同步跟随会话重对齐
 - `widgets/stage_console.dart` — StageConsole（曲名/进度/BPM/仪表盘）、StageDial、StageMetric；进度条 seek 支持外部 `onSeek` 回调
@@ -165,17 +190,19 @@ flutter test
 - `widgets/track_salon.dart` — TrackSalon（轨道列表）、TrackTile（单轨道磁贴）
 - `widgets/soundfont_banner.dart` — SoundfontBanner（音色下载/重试横幅）
 - `widgets/player_helpers.dart` — 共享组件：SectionEyebrow、OrnamentLine、StatusBadge；工具函数：`followAccent()`、`followLabel()`、`formatClock()`、`displaySongTitle()`
-- `widgets/k478_measure_rail.dart` — 根演奏台的 K.478 小节轨。播放位置高亮当前小节，点选跳到小节起点；跟随开启时只显示不跳转。这不是五线谱渲染，候选包未接入
+- `widgets/midi_piano_roll.dart` — 解析后 MIDI 的实时钢琴卷帘，每个矩形对应一个 `MidiNote`
+- `widgets/k478_measure_rail.dart` — 根演奏台的 K.478 小节轨。播放位置高亮当前小节，点选跳到小节起点。启动跟随和跟随演奏期间只显示位置。候选包未接入
 - `widgets/pdf_score_viewer.dart` — 已审核 PDF 分谱的离线分页阅读器，支持翻页与双指缩放
 - `theme/luxury_theme.dart` — 黑金主题。`LuxuryPalette`（颜色常量）、`LuxuryBackdrop`（渐变背景 + 光晕）、`LuxuryPanel`（圆角面板容器）、`luxuryDisplayStyle`（Georgia 展示字体）
 
-### Tests (`test/`，共 83 用例)
+### Tests (`test/`)
+用例数量以 `flutter test` 实际输出为准，不在文档中硬编码。
 - `midi_player_controller_test.dart` — 播放控制器调度测试（~24 用例，含 Program Change 追踪、轨道 index 查找、零音量/静音边界、播放异常上下文、同步/异步 NoteOn 失败清理）
 - `midi_engine_test.dart` — 引擎通道串行化测试（5 用例）
 - `midi_timeline_test.dart` — 事件排序和音符配对测试（2 用例）
 - `midi_parse_test.dart` — 解析真实 MIDI 文件测试（1 用例）
 - `musicxml_import_test.dart` — MusicXML/PDF 导入测试（4 用例，含服务端 OMR 任务协议 Fake 和钢琴二重奏多轨道）
-- `midi_regression_test.dart` — **MIDI 解析回归测试**（22 用例）：16 个合成 MIDI（Format 0/1、重叠音符、tempo/拍号、PPQ、边界）+ 6 个真实古典 MIDI（巴赫/莫扎特/肖邦/贝多芬，来自 BitMidi）
+- `midi_regression_test.dart` — **MIDI 解析回归测试**（22 用例）：16 个合成 MIDI（Format 0/1、重叠音符、tempo/拍号、PPQ、边界）+ 5 个真实古典 MIDI（巴赫/莫扎特/肖邦/贝多芬，来自 BitMidi）
 - `follow_mode_controller_test.dart` — 跟随算法测试（10 用例，含 seek/currentTime 重对齐、idle 恢复、seek 到长休止等待和连续未匹配重对齐请求）
 - `follow_mode_session_test.dart` — 跟随会话生命周期测试（9 用例，含长休止暂停恢复、按播放时间重对齐、seek 到长休止暂停等待、连续未匹配自动重对齐、dispose 回调清理）
 - `microphone_input_test.dart` — 麦克风输入生命周期测试（4 用例）
@@ -216,7 +243,7 @@ flutter test
 
 - **状态管理**: Provider + ChangeNotifier（`MidiPlayerController` 是唯一全局状态）
 - **多轨道共享 channel**: 通过 `trackIndex`（而非 channel）做静音/音量控制
-- **当前跟随管道**: USB MIDI Note On → `MidiFollowModeSession` → `FollowModeController` → `setSpeed()`
+- **当前跟随管道**: USB MIDI Note On → `K478AdaptiveFollowSession` → `AdaptiveScoreFollower` → `setSpeed()` / 必要时 `seek()`；旧 `MidiFollowModeSession` 保留回退
 - **线程安全**: UI 回调使用 `SchedulerBinding.addPostFrameCallback()` 包裹
 - **生命周期守卫**: 所有公开方法开头检查 `_isDisposed`，异步操作支持 `dispose()` 打断
 - **SoundFont**: 首次运行自动从 CDN 下载 TimGM6mb.sf2（~6MB），缓存到应用目录，3 个后备 URL
@@ -230,7 +257,7 @@ flutter test
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| flutter_midi_pro | ^3.1.4 | MIDI 引擎（SF2 播放） |
+| flutter_midi_pro | 根 ^3.1.4 / 候选 4.0.4 | MIDI 引擎（SF2 播放） |
 | dart_midi_pro | ^1.0.4 | MIDI 文件解析 |
 | flutter_audio_capture | ^1.1.11 | 麦克风音频输入 |
 | pitch_detector_dart | ^0.0.7 | 音高检测（YIN 算法） |
