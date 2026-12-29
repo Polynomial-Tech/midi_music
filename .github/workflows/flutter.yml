@@ -5,7 +5,9 @@ on:
   pull_request:
 
 jobs:
+  # 删除分支也可能产生 push 事件，清理分支时不重复构建默认分支。
   legacy-root-checks:
+    if: github.event.deleted != true
     # 根 host 保留旧功能；该 job 不能替代 TestFlight 候选的门禁。
     runs-on: ubuntu-latest
     steps:
@@ -39,20 +41,8 @@ jobs:
       - run: flutter test
       - run: flutter build apk --debug
 
-  legacy-root-ios-build:
-    # 保留旧 iOS host 的无签名构建检查。
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.44.1'
-          channel: stable
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - run: flutter build ios --release --no-codesign
-
   core-midi-input-checks:
+    if: github.event.deleted != true
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -71,6 +61,7 @@ jobs:
       - run: flutter test
 
   k478-practice-checks:
+    if: github.event.deleted != true
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -91,6 +82,7 @@ jobs:
         run: cd ../.. && sha256sum -c docs/evidence/k478_page_sha256.txt
 
   score-follow-checks:
+    if: github.event.deleted != true
     # 纯 Dart 跟随内核；不依赖 Flutter 运行时，但复用同一 Flutter SDK
     # 以保证 Dart 版本与主仓库一致。
     runs-on: ubuntu-latest
@@ -111,10 +103,10 @@ jobs:
       - name: K.478 follow benchmark
         run: dart run tool/benchmark.dart
 
-  testflight-ios-candidate:
-    runs-on: macos-latest
-    env:
-      COCOAPODS_SPECS_SOURCE: https://cdn.cocoapods.org/
+  testflight-host-checks:
+    if: github.event.deleted != true
+    # 保留候选应用的自动检查。Xcode 构建和包审计见 ios-build-check.yml。
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/testflight_ios
@@ -129,8 +121,3 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build ios --release --no-codesign
-      - name: Test candidate bundle-audit allowlist
-        run: ../../tool/test_verify_testflight_ios_bundle.sh
-      - name: Audit candidate Runner.app
-        run: ../../tool/verify_testflight_ios_bundle.sh build/ios/iphoneos/Runner.app

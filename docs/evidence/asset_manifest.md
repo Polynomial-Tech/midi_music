@@ -17,6 +17,7 @@
 | TimGM6mb SF2 | `assets/soundfonts/TimGM6mb.sf2` | 禁止分发 | 随包文件没有完整许可/版本/校验和记录，且默认运行路径未使用它。 | 决定随包或下载策略；记录来源、许可证、SHA-256、署名和完整性校验。 |
 | K.478 Violin / Cello SF2 | `packages/k478_practice/assets/soundfonts/k478_{violin,cello}.sf2` | 待核验 | MuseScore_General 0.2 的 bank 0 Program 40/42 子集；MIT 授权通知、输入与输出哈希、无界面转换链、preset 测试和 Apple sampler 离线渲染均已记录。官方 OSUOSL 归档存在同版本文件，但输入 SF3 的全量字节比对与 iPhone 真机发声尚未完成。 | 完成官方输入比对；在签名 Archive/IPA 中复核哈希与授权通知；iPhone 离线加载并分别听音后再改为“已核验”。 |
 | Cupertino Icons 字体 | `packages/cupertino_icons/assets/CupertinoIcons.ttf` | 待核验 | `cupertino_icons 1.0.9` 声明 MIT（Copyright © 2016 Vladimir Kharlampidi）；候选 UI 使用 `CupertinoIcons`，必须实际随包且在第三方通知中保留许可文本。 | 在 lockfile、签名 Archive/IPA 与 `FontManifest.json` 中复核版本和字体路径；变更版本时重新审计许可。 |
+| K.478 首页封面 | `packages/k478_practice/lib/src/ui/cover.dart` | 待核验 | 随界面绘制的几何图形、纸纹与键盘，使用系统字体回退。没有附加封面图片或字体文件。 | 复核真机字体回退和封面截图，保留现有分发审批。 |
 | App 图标、字体、截图、宣传音频 | 待补充 | 待核验 | 未形成清单。 | 在 TestFlight 前逐项登记。 |
 
 ## 新资产记录模板

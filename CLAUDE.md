@@ -129,6 +129,8 @@ flutter test
 - `score_session.dart` — 原始 `MidiSongData` 为播放真相；派生 MusicXML、小节映射、选择和警告仅用于显示。当前没有接入 UI 或候选包
 - `midi_part_analyzer.dart` / `midi_score_selection.dart` — 按轨道/channel 分声部，并以曲目默认、全局默认、自动回退的固定优先级选择显示声部
 - `midi_to_musicxml_converter.dart` / `midi_notation_service.dart` — 有音符、轨道、小节与 XML 大小预算的派生转换；服务在 isolate 中运行，支持取消。不要把派生结果当作播放数据
+- `k478_score_alignment.dart` — K.478 固定轨道合同：4/5 为钢琴演奏者，1/2/3 为弦乐伴奏。派生钢琴 MusicXML 必须与 MIDI 小节 tick 一致，原始 `MidiSongData` 仍是播放数据
+- `k478_measure_follow.dart` — 把播放时间映射到 K.478 小节，并按小节起点请求跳转。不依赖 `MidiPlayerController`
 - `score_renderer_protocol.dart` — 未来渲染器消息的严格解析合同
 - `score_renderer_port.dart` / `score_playback_port.dart` / `score_playback_coordinator.dart` — 渲染和播放通过最小端口解耦；协调器未依赖或改造 `MidiPlayerController`，目前无具体 renderer 或 UI 实现
 - 详细边界、后续适配顺序与安全门槛见 `docs/architecture/interactive_score_selective_integration.md`。接入 WebView/OSMD、通用导入、OMR 或候选包前必须单独审阅
@@ -148,6 +150,13 @@ flutter test
 - `follow_mode_session.dart` — **跟随模式会话**，串联 `PitchInput` → `OnsetDetector` → `FollowModeController` → `FollowPlaybackTarget` 的完整生命周期。防并发 start、dispose 打断 start、根据跟随状态自动控制播放器（休止时暂停、恢复时播放），支持 `resumeFromTime()` 在用户 seek 或连续未匹配时按当前播放时间重新对齐
 - `follow_playback_target.dart` — `FollowPlaybackTarget` 抽象 + `MidiFollowPlaybackTarget` 实现，适配 `MidiPlayerController`
 
+### K.478 候选前端（`packages/k478_practice/lib/src/`）
+
+- `app.dart` 负责首页、使用说明、第三方通知及生命周期。前端由 `apps/testflight_ios` 引用。
+- `practice_desk.dart` 的 `PracticeDesk` 共享播放器、监听输入状态并区分定速与跟随。新会话只从曲首跟随。定速首选先听弦乐的短段，另外可选开场或完整乐章。段首保留同一 tick 的起音，段尾用 `pauseAt` 停下。
+- `ui/` 包含封面、演奏台、时间线、读谱和共用控件。时间线按 MIDI 弦乐起音分布绘制，分谱页码独立于播放时间。在演奏台打开分谱时仍可停止或重练，返回首页或失去前台焦点后暂停定速、结束跟随。
+- `test/practice_desk_test.dart` 用内置 MIDI 和替代的输入、时钟、音频出口验证交互。测试不覆盖真机听感和延迟。
+
 ### Follow Engine v2（`packages/score_follow/` + 候选会话）
 - 纯 Dart 在线多假设跟随内核：窗口匹配、速度 EMA、和弦尾音保护、漏音分支、
   按“墙钟 × 速度”预测谱面时间的重新捕获、曲首锁谱窗口。
@@ -157,7 +166,7 @@ flutter test
 - **内置 MIDI 只有第三乐章 Rondo**，候选分谱只展示对应的 PDF 第 13–21 页；
   第 1–12 页资产仍在包内但不展示。
 - `core_midi_input` 在 `start`/`stop` 时开关自动锁屏；演奏台进入后台会停止跟随。
-- 蓝牙 MIDI：演奏台「连接蓝牙电子琴」→ `CoreMidiBluetoothPairing` → 原生
+- 蓝牙 MIDI：演奏台「配对蓝牙琴」→ `CoreMidiBluetoothPairing` → 原生
   `CABTMIDICentralViewController`（CoreAudioKit）。连上后与 USB 同为 CoreMIDI
   source；`kMIDIPropertyOffline` 的 source 视为断开。候选 host 的 Info.plist
   必须有 `NSBluetoothAlwaysUsageDescription`，否则打开配对界面会崩溃。
@@ -188,7 +197,8 @@ flutter test
 - `widgets/track_salon.dart` — TrackSalon（轨道列表）、TrackTile（单轨道磁贴）
 - `widgets/soundfont_banner.dart` — SoundfontBanner（音色下载/重试横幅）
 - `widgets/player_helpers.dart` — 共享组件：SectionEyebrow、OrnamentLine、StatusBadge；工具函数：`followAccent()`、`followLabel()`、`formatClock()`、`displaySongTitle()`
-- `widgets/midi_piano_roll.dart` — 解析后 MIDI 的实时钢琴卷帘；每个矩形对应一个 `MidiNote`，用于演奏台与导入曲目视图
+- `widgets/midi_piano_roll.dart` — 解析后 MIDI 的实时钢琴卷帘，每个矩形对应一个 `MidiNote`
+- `widgets/k478_measure_rail.dart` — 根演奏台的 K.478 小节轨。播放位置高亮当前小节，点选跳到小节起点。启动跟随和跟随演奏期间只显示位置。候选包未接入
 - `widgets/pdf_score_viewer.dart` — 已审核 PDF 分谱的离线分页阅读器，支持翻页与双指缩放
 - `theme/luxury_theme.dart` — 黑金主题。`LuxuryPalette`（颜色常量）、`LuxuryBackdrop`（渐变背景 + 光晕）、`LuxuryPanel`（圆角面板容器）、`luxuryDisplayStyle`（Georgia 展示字体）
 
@@ -205,6 +215,7 @@ flutter test
 - `microphone_input_test.dart` — 麦克风输入生命周期测试（4 用例）
 - `player_seek_widgets_test.dart` — 播放页 seek 控件合同测试（2 用例）
 - `widget_test.dart` — App smoke test
+- `k478_score_alignment_test.dart`、`k478_measure_follow_test.dart`、`k478_measure_rail_test.dart` — K.478 小节对齐、播放位置和点选跳转
 - `midi_part_analyzer_test.dart`、`midi_score_selection_test.dart`、`midi_to_musicxml_converter_test.dart`、`midi_notation_service_test.dart`、`score_session_test.dart`、`score_renderer_protocol_test.dart`、`score_playback_coordinator_test.dart` — 选择性移植的记谱基础层合同测试；不构成 UI、WebView 或真机验收
 
 测试使用 `Completer` 做异步时序控制，Fake 实现（`_FakeMidiPlaybackEngine`、`_FakePitchInput`、`_FakePlaybackTarget`、`_FakeAudioCaptureAdapter`、`_FakeMidiPro`）覆盖完整。

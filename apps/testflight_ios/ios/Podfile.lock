@@ -19,7 +19,7 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/flutter_midi_pro/ios"
 
 SPEC CHECKSUMS:
-  core_midi_input: 693aab0592f8887f8f083c9af6dcf1d280eab425
+  core_midi_input: 9b49fd1194da138d989d05ae08dd9208f6639f99
   Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
   flutter_midi_pro: 3907e27a81681f2c9bdc28c3e771734ad41128d6
 

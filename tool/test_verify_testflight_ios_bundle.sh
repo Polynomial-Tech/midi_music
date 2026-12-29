@@ -27,10 +27,29 @@ PLIST
 for framework in App Flutter core_midi_input flutter_midi_pro objective_c; do
   mkdir -p "$app_path/Frameworks/$framework.framework"
 done
+write_valid_privacy_manifest() {
+  local privacy="$1"
+  cat > "$privacy" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSPrivacyTracking</key>
+  <false/>
+  <key>NSPrivacyTrackingDomains</key>
+  <array/>
+  <key>NSPrivacyCollectedDataTypes</key>
+  <array/>
+  <key>NSPrivacyAccessedAPITypes</key>
+  <array/>
+</dict>
+</plist>
+PLIST
+}
 for plugin in core_midi_input flutter_midi_pro; do
   privacy="$app_path/Frameworks/$plugin.framework/${plugin}_privacy.bundle/PrivacyInfo.xcprivacy"
   mkdir -p "$(dirname "$privacy")"
-  : > "$privacy"
+  write_valid_privacy_manifest "$privacy"
 done
 
 mkdir -p "$(dirname "$assets_root")"
@@ -52,6 +71,22 @@ expect_rejected() {
   fi
 }
 
+for plugin in core_midi_input flutter_midi_pro; do
+  privacy="$app_path/Frameworks/$plugin.framework/${plugin}_privacy.bundle/PrivacyInfo.xcprivacy"
+  rm "$privacy"
+  expect_rejected "$plugin missing privacy manifest"
+  printf 'not a plist' > "$privacy"
+  expect_rejected "$plugin invalid privacy manifest"
+  printf '<plist version="1.0"><dict/></plist>' > "$privacy"
+  expect_rejected "$plugin empty privacy manifest"
+  write_valid_privacy_manifest "$privacy"
+  /usr/libexec/PlistBuddy -c 'Set :NSPrivacyTracking true' "$privacy"
+  expect_rejected "$plugin tracking enabled"
+  write_valid_privacy_manifest "$privacy"
+  /usr/libexec/PlistBuddy -c 'Add :NSPrivacyTrackingDomains:0 string example.invalid' "$privacy"
+  expect_rejected "$plugin unreviewed tracking domains"
+  write_valid_privacy_manifest "$privacy"
+done
 cp "$app_path/Info.plist" "$temp_root/Info.plist.valid"
 /usr/libexec/PlistBuddy -c 'Delete :NSBluetoothAlwaysUsageDescription' "$app_path/Info.plist"
 expect_rejected 'missing Bluetooth usage description'

@@ -14,7 +14,8 @@ void main() {
     await tester.pumpWidget(const K478PracticeApp());
     await tester.pump();
 
-    await tester.tap(find.text('查看 Rondo 钢琴声部版面'));
+    await tester.ensureVisible(find.text('钢琴分谱'));
+    await tester.tap(find.text('钢琴分谱'));
     await tester.pumpAndSettle();
 
     expect(find.text('Rondo 钢琴声部 · 1/9'), findsOneWidget);
@@ -24,6 +25,57 @@ void main() {
       (image.image as AssetImage).assetName,
       'assets/scores/mozart_k478_piano_part/page-13.png',
     );
+  });
+
+  testWidgets('手动滑动、缩放、按钮翻页和再次打开分谱保持页码', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const K478PracticeApp());
+    await tester.pump();
+    await tester.ensureVisible(find.text('钢琴分谱'));
+    await tester.tap(find.text('钢琴分谱'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rondo 钢琴声部 · 1/9'), findsOneWidget);
+    await tester.drag(find.byType(InteractiveViewer), const Offset(-310, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Rondo 钢琴声部 · 2/9'), findsOneWidget);
+    await tester.tap(find.byIcon(CupertinoIcons.zoom_in));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(CupertinoIcons.zoom_out), findsOneWidget);
+    await tester.drag(find.byType(InteractiveViewer), const Offset(-310, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Rondo 钢琴声部 · 2/9'), findsOneWidget);
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
+    await tester.pumpAndSettle();
+    expect(find.text('Rondo 钢琴声部 · 3/9'), findsOneWidget);
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_back));
+    // 首页的离线音色仍可能在加载中，等待返回动画即可。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    await tester.tap(find.text('钢琴分谱'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rondo 钢琴声部 · 3/9'), findsOneWidget);
+    final asset = tester.widget<Image>(find.byType(Image)).image as AssetImage;
+    expect(asset.assetName, endsWith('page-15.png'));
+    expect(find.byIcon(CupertinoIcons.zoom_out), findsOneWidget);
+    await tester.tap(find.byIcon(CupertinoIcons.zoom_out));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(CupertinoIcons.zoom_in), findsOneWidget);
+    for (var i = 3; i < 9; i++) {
+      await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Rondo 钢琴声部 · 9/9'), findsOneWidget);
+    final last = tester.widget<Image>(find.byType(Image)).image as AssetImage;
+    expect(last.assetName, endsWith('page-21.png'));
+    final next = find.ancestor(
+      of: find.byIcon(CupertinoIcons.chevron_right),
+      matching: find.byType(CupertinoButton),
+    );
+    expect(tester.widget<CupertinoButton>(next).onPressed, isNull);
   });
 
   testWidgets('三倍文本缩放下候选首页仍可构建', (tester) async {
