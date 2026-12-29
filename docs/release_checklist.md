@@ -4,6 +4,8 @@
 
 自动化、真机、签名 IPA 是三条不同证据链；任一未完成都不能写成“已发布”。建议将本次记录填入 [release dossier 模板](releases/k478_release_dossier_template.md)。
 
+可先在一台 iPhone 上完成一次短测，记录 S1、S5–S7，尽早发现音色、连接和跟随问题。仅填写实际测试的设备和场景。完整验收仍按下表分别记录两台设备。另见[首轮单机记录](releases/k478_device_pass_2026-09-24.md)和[测试说明草稿](releases/testflight_what_to_test.md)。
+
 ## 双机真机装机（开发签名，先于 TestFlight）
 
 目标：两台 iPhone 都脱离 Mac 数据线，各自直连电子琴完成 S1–S7。当前候选 Team 为 `XV6N683H3X`（`com.liab.k478Testflight`），Automatic Signing。
