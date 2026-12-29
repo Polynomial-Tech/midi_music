@@ -17,7 +17,7 @@ class MidiFollowModeSession {
 
   bool _disposed = false;
   bool _started = false;
-  final Map<int, bool> _previousMuteStates = {};
+  final Map<MidiTrackInfo, bool> _previousMuteStates = {};
   FollowModeState _state = FollowModeState.idle;
   double _speedFactor = 1.0;
 
@@ -66,6 +66,7 @@ class MidiFollowModeSession {
     }
 
     await _midiInput.start();
+    if (_disposed) return;
     if (!_midiInput.state.isConnected) {
       throw StateError('未检测到 USB MIDI 电子琴');
     }
@@ -79,7 +80,8 @@ class MidiFollowModeSession {
     );
 
     for (final track in _performerTracks) {
-      _previousMuteStates[track.index] = track.isMuted;
+      if (_disposed) return;
+      _previousMuteStates[track] = track.isMuted;
       _player.setTrackMute(track.index, isMuted: true);
     }
 
@@ -87,7 +89,9 @@ class MidiFollowModeSession {
       if (!_playbackTarget.isPlaying) {
         await _playbackTarget.play();
       }
+      if (_disposed) return;
       _followController.start();
+      if (_disposed) return;
       if (!_followController.isActive) {
         throw StateError('跟随模式启动失败');
       }
@@ -115,7 +119,13 @@ class MidiFollowModeSession {
     _followController.dispose();
 
     for (final entry in _previousMuteStates.entries) {
-      _player.setTrackMute(entry.key, isMuted: entry.value);
+      final track = entry.key;
+      // 切歌后同一轨号可能指向新曲，不能把旧曲的静音偏好写到新轨。
+      if (_player.songData?.tracks.contains(track) ?? false) {
+        _player.setTrackMute(track.index, isMuted: entry.value);
+      } else {
+        track.isMuted = entry.value;
+      }
     }
     _state = FollowModeState.idle;
     _speedFactor = 1.0;

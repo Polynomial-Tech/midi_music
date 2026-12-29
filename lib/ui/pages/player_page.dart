@@ -11,9 +11,12 @@ import '../../core/diagnostics/diagnostic_logger.dart';
 import '../../core/midi/midi_player.dart';
 import '../../core/midi_input/ios_midi_input.dart';
 import '../../core/midi_input/midi_input.dart';
+import '../../core/notation/k478_score_alignment.dart';
+import '../../core/score/k478_measure_follow.dart';
 import '../../core/settings/app_settings.dart';
 import '../../models/midi_track.dart';
 import '../theme/luxury_theme.dart';
+import '../widgets/k478_measure_rail.dart';
 import '../widgets/performance_console.dart';
 import '../widgets/midi_piano_roll.dart';
 import '../widgets/player_helpers.dart';
@@ -63,7 +66,7 @@ class PlayerPage extends StatelessWidget {
               if (!player.isReady && player.songData == null) {
                 return const _EmptyStage();
               }
-              return _PlayerBody(player: player);
+              return _PlayerBody(key: ObjectKey(player), player: player);
             },
           ),
         ),
@@ -113,7 +116,7 @@ class _EmptyStage extends StatelessWidget {
 class _PlayerBody extends StatefulWidget {
   final MidiPlayerController player;
 
-  const _PlayerBody({required this.player});
+  const _PlayerBody({super.key, required this.player});
 
   @override
   State<_PlayerBody> createState() => _PlayerBodyState();
@@ -125,20 +128,66 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
   MidiFollowModeSession? _followSession;
   MidiInputState _midiInputState = const MidiInputState();
   bool _isFollowMode = false;
+  bool _startingFollow = false;
   FollowModeState _followState = FollowModeState.idle;
   double _followSpeedFactor = 1.0;
   final Set<int> _performerTrackIndices = {};
   String? _playbackError;
   Timer? _errorDismissTimer;
+  MidiSongData? _boundSong;
+  K478MeasureFollow? _measureFollow;
+
+  bool get _followActiveOrStarting =>
+      _startingFollow || _isFollowMode || _followSession != null;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.player.onPlaybackError = _onPlaybackError;
+    _bindAlignment();
+    widget.player.addListener(_handleSongChange);
     _midiInput = IosMidiInput();
     _midiStateSubscription = _midiInput.states.listen(_handleMidiInputState);
     unawaited(_initializeMidiInput());
+  }
+
+  void _handleSongChange() {
+    if (identical(_boundSong, widget.player.songData)) return;
+    // 在播放器发出通知时立即解绑，避免等到下一帧才停止旧曲的 MIDI 回调。
+    _bindAlignment();
+    _performerTrackIndices.clear();
+    _isFollowMode = false;
+    _followState = FollowModeState.idle;
+    _followSpeedFactor = 1.0;
+    unawaited(_releaseFollowResources());
+  }
+
+  void _bindAlignment() {
+    final song = widget.player.songData;
+    _boundSong = song;
+    _measureFollow = null;
+    if (song == null) return;
+    try {
+      final alignment = K478ScoreAlignment.compile(song);
+      _measureFollow = K478MeasureFollow(
+        alignment: alignment,
+        seekToTime: (seconds) {
+          if (!mounted ||
+              _followActiveOrStarting ||
+              !identical(song, widget.player.songData)) {
+            return false;
+          }
+          _seekTo(seconds);
+          return true;
+        },
+      );
+    } on StateError {
+      // 其他曲目没有 K.478 的固定声部和小节表，保留原有播放控件。
+    } on ArgumentError catch (error) {
+      // 只降级处理记谱分析器的输入上限，其他参数错误仍应暴露。
+      if (error.name != 'noteTrackCount' && error.name != 'noteCount') rethrow;
+    }
   }
 
   void _handleMidiInputState(MidiInputState state) {
@@ -183,7 +232,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
-        if (_isFollowMode || _followSession != null) {
+        if (_followActiveOrStarting) {
           unawaited(_suspendFollowForLifecycle());
         }
     }
@@ -192,6 +241,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.player.removeListener(_handleSongChange);
     _errorDismissTimer?.cancel();
     if (widget.player.onPlaybackError == _onPlaybackError) {
       widget.player.onPlaybackError = null;
@@ -207,7 +257,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
   }
 
   void _setMelodyTrack(int trackIndex) {
-    if (_isFollowMode) {
+    if (_followActiveOrStarting) {
       _showTransientError('跟随进行中，停止后再调整电子琴声部。');
       return;
     }
@@ -219,18 +269,20 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
   }
 
   Future<void> _toggleFollowMode() async {
+    if (_startingFollow) return;
     if (_isFollowMode) {
       await _stopFollowMode();
       return;
     }
 
-    if (!_canStartFollowMode()) {
+    if (_followSession != null || !_canStartFollowMode()) {
       return;
     }
 
+    setState(() => _startingFollow = true);
     try {
       await _startFollowMode();
-      if (mounted) {
+      if (mounted && _followSession != null) {
         setState(() => _isFollowMode = true);
       }
     } catch (e, stackTrace) {
@@ -245,6 +297,8 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
         });
         _showAlert('跟随模式启动失败', appError.userMessage);
       }
+    } finally {
+      if (mounted) setState(() => _startingFollow = false);
     }
   }
 
@@ -314,8 +368,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
 
     final settings = context.read<AppSettingsController>();
 
-    await _releaseFollowResources(resetPlayerSpeed: false);
-
+    // 首次 await 前挂上会话，切歌、断连或进入后台时才能同步取消启动。
     final session = MidiFollowModeSession(
       player: player,
       performerTracks: performerTracks,
@@ -331,7 +384,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
     session.onSpeedChanged = (speed) {
       if (mounted) {
         SchedulerBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
+          if (mounted && identical(_followSession, session)) {
             setState(() => _followSpeedFactor = speed);
           }
         });
@@ -340,7 +393,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
     session.onStateChanged = (state) {
       if (mounted) {
         SchedulerBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
+          if (mounted && identical(_followSession, session)) {
             setState(() {
               _followState = state;
               if (state == FollowModeState.idle) {
@@ -360,9 +413,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
       await session.start();
       session.resumeFromTime(player.currentTime);
     } catch (_) {
-      if (_followSession == session) {
-        _followSession = null;
-      }
+      if (!identical(_followSession, session)) return;
       rethrow;
     }
   }
@@ -391,11 +442,11 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
     _showTransientError('跟随已暂停，请回到前台后重新开启。');
   }
 
-  Future<void> _releaseFollowResources({bool resetPlayerSpeed = true}) async {
+  Future<void> _releaseFollowResources() async {
     final session = _followSession;
     _followSession = null;
     if (session != null) {
-      await session.dispose(resetPlayerSpeed: resetPlayerSpeed);
+      await session.dispose();
     }
   }
 
@@ -493,6 +544,7 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final player = widget.player;
     final song = player.songData;
+    final measureFollow = _measureFollow;
     if (song == null) return const SizedBox.shrink();
 
     return SingleChildScrollView(
@@ -516,6 +568,16 @@ class _PlayerBodyState extends State<_PlayerBody> with WidgetsBindingObserver {
             followSpeedFactor: _followSpeedFactor,
             onSeek: _seekTo,
           ),
+          if (measureFollow != null) ...[
+            const SizedBox(height: 14),
+            K478MeasureRail(
+              alignment: measureFollow.alignment,
+              currentOrdinal: measureFollow.ordinalAt(player.currentTime),
+              onMeasureSelected: _followActiveOrStarting
+                  ? null
+                  : measureFollow.seekToMeasure,
+            ),
+          ],
           const SizedBox(height: 14),
           SizedBox(
             height: 254,
