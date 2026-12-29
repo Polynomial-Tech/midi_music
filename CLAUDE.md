@@ -150,6 +150,13 @@ flutter test
 - `follow_mode_session.dart` — **跟随模式会话**，串联 `PitchInput` → `OnsetDetector` → `FollowModeController` → `FollowPlaybackTarget` 的完整生命周期。防并发 start、dispose 打断 start、根据跟随状态自动控制播放器（休止时暂停、恢复时播放），支持 `resumeFromTime()` 在用户 seek 或连续未匹配时按当前播放时间重新对齐
 - `follow_playback_target.dart` — `FollowPlaybackTarget` 抽象 + `MidiFollowPlaybackTarget` 实现，适配 `MidiPlayerController`
 
+### K.478 候选前端（`packages/k478_practice/lib/src/`）
+
+- `app.dart` 负责首页、使用说明、第三方通知及生命周期。前端由 `apps/testflight_ios` 引用。
+- `practice_desk.dart` 的 `PracticeDesk` 共享播放器、监听输入状态并区分定速与跟随。新会话只从曲首跟随。定速首选先听弦乐的短段，另外可选开场或完整乐章。段首保留同一 tick 的起音，段尾用 `pauseAt` 停下。
+- `ui/` 包含封面、演奏台、时间线、读谱和共用控件。时间线按 MIDI 弦乐起音分布绘制，分谱页码独立于播放时间。在演奏台打开分谱时仍可停止或重练，返回首页或失去前台焦点后暂停定速、结束跟随。
+- `test/practice_desk_test.dart` 用内置 MIDI 和替代的输入、时钟、音频出口验证交互。测试不覆盖真机听感和延迟。
+
 ### Follow Engine v2（`packages/score_follow/` + 候选会话）
 - 纯 Dart 在线多假设跟随内核：窗口匹配、速度 EMA、和弦尾音保护、漏音分支、
   按“墙钟 × 速度”预测谱面时间的重新捕获、曲首锁谱窗口。
@@ -159,7 +166,7 @@ flutter test
 - **内置 MIDI 只有第三乐章 Rondo**，候选分谱只展示对应的 PDF 第 13–21 页；
   第 1–12 页资产仍在包内但不展示。
 - `core_midi_input` 在 `start`/`stop` 时开关自动锁屏；演奏台进入后台会停止跟随。
-- 蓝牙 MIDI：演奏台「连接蓝牙电子琴」→ `CoreMidiBluetoothPairing` → 原生
+- 蓝牙 MIDI：演奏台「配对蓝牙琴」→ `CoreMidiBluetoothPairing` → 原生
   `CABTMIDICentralViewController`（CoreAudioKit）。连上后与 USB 同为 CoreMIDI
   source；`kMIDIPropertyOffline` 的 source 视为断开。候选 host 的 Info.plist
   必须有 `NSBluetoothAlwaysUsageDescription`，否则打开配对界面会崩溃。

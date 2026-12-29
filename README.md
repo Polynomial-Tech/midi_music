@@ -10,6 +10,7 @@
 - 实现包：`packages/k478_practice`；输入包：`packages/core_midi_input`
 - 范围：iOS 13.0+、iPhone-only、固定莫扎特 K.478；首轮仅以直连 class-compliant USB 电子琴验收。
 - 电子琴自行发出钢琴声；App 只播放轨道 1/2/3 的弦乐伴奏。中提琴声部当前暂用小提琴音色。
+- 「跟随演奏」从曲首开始。「固定速度」可单独预听、选段慢练和重来。[首页与操作路径](apps/testflight_ios/README.md) · [定速段落和提示](packages/k478_practice/README.md)
 - 固定钢琴轨 4/5 用于跟随；没有通用选轨、钢琴卷帘、导入、自动翻页或 MusicXML 五线谱渲染承诺。
 - 乐谱是与内置 MIDI 对应的第三乐章 Rondo（PDF 第 13–21 页，共 9 页）预渲染页，可从首页或演奏台手动进入；不随播放同步。
 

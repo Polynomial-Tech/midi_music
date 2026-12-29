@@ -43,6 +43,8 @@ flutter test
   `pubspec.lock` 必须提交并使用 `flutter pub get --enforce-lockfile`。
 - `packages/k478_practice/`：K.478 UI、播放器与跟随逻辑；package lockfile
   不提交，不能使用 `--enforce-lockfile`。
+  候选的页面位于 `lib/src/app.dart` 与 `lib/src/ui/`，`PracticeDesk` 在演奏台
+  和分谱间共享一个播放器。定速选段和从曲首跟随使用不同的播放控制。
 - `packages/core_midi_input/`：CoreMIDI 输入 package；package lockfile 不提交。
   `CoreMidiBluetoothPairing` 打开系统蓝牙 MIDI 配对界面（`CABTMIDICentralViewController`），
   宿主必须声明 `NSBluetoothAlwaysUsageDescription`（bundle audit 会检查）；

@@ -4,6 +4,12 @@
 它只依赖 `../../packages/k478_practice`，因此不会链接根工程保留的文件导入、
 OMR、麦克风输入、`permission_handler` 或旧的泛曲库入口。
 
+## 体验路径
+
+- 不接琴时选「固定速度」和「进入定速排练」。点段名换段，选 0.75× 慢练，听到弦乐后按提示弹钢琴。点「重来」重新听段首。
+- 接琴时选「跟随演奏」和「进入 MIDI 排练」。用 USB 直连接琴后点「开始跟随」。等待起奏、收到输入和定位成功是不同状态。开头由钢琴独奏，原速约 11 秒才有弦乐。
+- 在演奏台点书本图标读谱。横屏可上下移动看谱，放大后用箭头翻页。返回首页或切出应用会暂停定速或结束跟随。
+
 ## 当前发布范围
 
 - 一首内置曲目：莫扎特《钢琴四重奏 K.478》；
@@ -21,7 +27,7 @@ Connect 记录和签名配置前，必须确认它是否为最终 App ID。当�
 
 ```bash
 cd apps/testflight_ios
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter analyze
 flutter test
 flutter build ios --release --no-codesign
